@@ -1,19 +1,15 @@
 ﻿using Syncfusion.DocIO;
 using Syncfusion.DocIO.DLS;
-
 using System.Drawing;
 using System.Drawing.Imaging;
 
 
-// Open the file as a Stream.
-using (FileStream docStream = new FileStream(@"../../../Data/Input.docx", FileMode.Open, FileAccess.Read))
+
+// Load a file stream into a Word document.
+using (WordDocument wordDocument = new WordDocument(@"../../../Data/Input.docx", FormatType.Automatic))
 {
-    // Load a file stream into a Word document.
-    using (WordDocument wordDocument = new WordDocument(docStream, FormatType.Automatic))
-    {
-        ConvertEMFToPNG(wordDocument);
-        wordDocument.Save(@"../../../Output/Output.docx");
-    }
+    ConvertEMFToPNG(wordDocument);
+    wordDocument.Save(@"../../../Output/Output.docx");
 }
 
 static void ConvertEMFToPNG(WordDocument wordDocument)
