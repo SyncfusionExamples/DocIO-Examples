@@ -1,0 +1,10 @@
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="----=_NextPart_000"; type="text/html"
+
+------=_NextPart_000
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<html><head><title>Sample</title></head><body><h1>MHTML to Word</h1><p>This is a <b>sample</b> MHTML document.</p></body></html>
+
+------=_NextPart_000--
