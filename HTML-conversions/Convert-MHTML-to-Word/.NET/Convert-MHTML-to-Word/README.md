@@ -6,7 +6,7 @@ The [.NET Word Library](https://www.syncfusion.com/document-sdk/net-word-library
 
 Step 1: Create a new .NET Core console application project.
 
-Step 2: Install the [Syncfusion.DocIO.Net.Core](https://www.nuget.org/packages/Syncfusion.DocIO.Net.Core) NuGet package (a version that supports this format) as a reference to your project from [NuGet.org](https://www.nuget.org/).
+Step 2: Install the [Syncfusion.DocIO.Net.Core](https://www.nuget.org/packages/Syncfusion.DocIO.Net.Core) NuGet package as a reference to your project from [NuGet.org](https://www.nuget.org/).
 
 Step 3: Include the following namespaces in the Program.cs file.
 
@@ -33,3 +33,4 @@ using (FileStream fileStreamPath = new FileStream(Path.GetFullPath(@"Data/Input.
     }
 }
 ```
+More information about HTML to Word conversion and vice versa can be found in this [documentation](https://help.syncfusion.com/document-processing/word/conversions/html-conversions) section.

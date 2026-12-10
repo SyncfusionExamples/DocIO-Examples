@@ -33,3 +33,4 @@ using (FileStream fileStreamPath = new FileStream(Path.GetFullPath(@"Data/Input.
     }
 }
 ```
+More information about Word to HTML conversion and vice versa can be found in this [documentation](https://help.syncfusion.com/document-processing/word/conversions/odt-conversion) section.
