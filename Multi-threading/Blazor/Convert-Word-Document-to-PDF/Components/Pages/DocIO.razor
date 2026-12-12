@@ -1,0 +1,64 @@
+﻿
+@page "/docio"
+@rendermode InteractiveServer
+@using Convert_Word_Document_to_PDF.Data
+@inject WordService WordService
+
+<h3>Word to PDF Concurrent Conversion Load Test</h3>
+
+<div class="mb-3">
+    <label>Enter the number of concurrent PDF conversions:</label>
+
+    <InputNumber @bind-Value="concurrentCount"
+                 class="form-control"
+                 min="1" />
+</div>
+
+<button class="btn btn-primary"
+        @onclick="RunTest"
+        disabled="@isRunning">
+    @(isRunning ? "Running..." : "Start Load Test")
+</button>
+
+@if (isRunning)
+{
+    <p>PDF conversions are in progress...</p>
+}
+
+@if (!string.IsNullOrEmpty(result))
+{
+    <div class="alert alert-info mt-3">
+        <pre>@result</pre>
+    </div>
+}
+
+@code {
+    private int concurrentCount = 1;
+    private string result = string.Empty;
+    private bool isRunning = false;
+
+    private async Task RunTest()
+    {
+        if (concurrentCount < 1)
+        {
+            result = "Please enter a value greater than zero.";
+            return;
+        }
+
+        isRunning = true;
+        result = string.Empty;
+
+        try
+        {
+            result = await WordService.RunLoadTest(concurrentCount);
+        }
+        catch (Exception ex)
+        {
+            result = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isRunning = false;
+        }
+    }
+}
