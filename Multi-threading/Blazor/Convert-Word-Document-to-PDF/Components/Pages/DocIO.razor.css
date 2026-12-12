@@ -1,0 +1,14 @@
+.converter {
+    max-width: 760px;
+}
+
+.card {
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.card-title {
+    font-size: 1.05rem;
+    font-weight: 600;
+}
