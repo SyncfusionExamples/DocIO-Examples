@@ -6,91 +6,75 @@ using System.Diagnostics;
 
 namespace Convert_Word_Document_to_PDF.Data
 {
+    public record ConversionResult(IReadOnlyList<string> OutputFiles, TimeSpan Elapsed);
+
     public class WordService
     {
-        private readonly IWebHostEnvironment _environment;
+        private readonly string _outputFolder;
 
         public WordService(IWebHostEnvironment environment)
         {
-            _environment = environment;
+            _outputFolder = Path.Combine(environment.WebRootPath, "Output");
         }
 
-        public async Task<string> RunLoadTest(int concurrentCount)
+        // Converts one document the requested number of times, all at the same time.
+        public Task<ConversionResult> ConvertSingleAsync(
+            string fileName,
+            byte[] content,
+            int occurrences)
         {
-            if (concurrentCount < 1)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(concurrentCount),
-                    "Concurrent count must be greater than zero.");
-            }
+            string baseName = Path.GetFileNameWithoutExtension(fileName);
 
-            string inputPath = Path.Combine(
-                _environment.WebRootPath,
-                "Template.docx");
+            List<(string OutputName, byte[] Content)> jobs = Enumerable.Range(1, occurrences)
+                .Select(i => ($"{baseName}_{i}.pdf", content))
+                .ToList();
 
-            string outputFolder = Path.Combine(
-                _environment.WebRootPath,
-                "Output");
+            return ConvertAllAsync(jobs);
+        }
 
-            Directory.CreateDirectory(outputFolder);
+        // Converts every document in the selected folder at the same time.
+        public Task<ConversionResult> ConvertMultipleAsync(
+            IEnumerable<(string FileName, byte[] Content)> documents)
+        {
+            List<(string OutputName, byte[] Content)> jobs = documents
+                .Select(d => (Path.GetFileNameWithoutExtension(d.FileName) + ".pdf", d.Content))
+                .ToList();
+
+            return ConvertAllAsync(jobs);
+        }
+
+        private async Task<ConversionResult> ConvertAllAsync(
+            List<(string OutputName, byte[] Content)> jobs)
+        {
+            Directory.CreateDirectory(_outputFolder);
 
             Stopwatch stopwatch = Stopwatch.StartNew();
 
-            // Start all conversions concurrently.
-            Task[] tasks = Enumerable.Range(1, concurrentCount)
-                .Select(i => Task.Run(() =>
-                {
-                    string outputPath = Path.Combine(
-                        outputFolder,
-                        $"Output_{concurrentCount}_{i}.pdf");
-
-                    ConvertWordToPdf(inputPath, outputPath);
-                }))
+            // Start every conversion on its own thread-pool thread.
+            Task[] tasks = jobs
+                .Select(job => Task.Run(() => ConvertWordToPdf(
+                    job.Content,
+                    Path.Combine(_outputFolder, job.OutputName))))
                 .ToArray();
 
-            // Wait for all conversions to complete.
             await Task.WhenAll(tasks);
 
             stopwatch.Stop();
 
-            TimeSpan elapsed = stopwatch.Elapsed;
-
-            return $"Concurrent conversions: {concurrentCount}\n" +
-                   $"Total execution time: " +
-                   $"{(int)elapsed.TotalMinutes} min " +
-                   $"{elapsed.Seconds} sec " +
-                   $"{elapsed.Milliseconds} ms";
+            return new ConversionResult(
+                jobs.Select(job => job.OutputName).ToList(),
+                stopwatch.Elapsed);
         }
 
-        public void ConvertWordToPdf(
-            string inputPath,
-            string outputPath)
+        public void ConvertWordToPdf(byte[] content, string outputPath)
         {
-            // Open the Word document.
-            using (FileStream inputStream = new FileStream(
-                inputPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read))
-            using (WordDocument document = new WordDocument(
-                inputStream,
-                FormatType.Docx))
-            using (DocIORenderer renderer = new DocIORenderer())
-            {
-                // Convert Word document to PDF.
-                using (PdfDocument pdfDocument =
-                    renderer.ConvertToPDF(document))
-                {
-                    // Save the PDF document.
-                    using (FileStream outputStream = new FileStream(
-                        outputPath,
-                        FileMode.Create,
-                        FileAccess.Write))
-                    {
-                        pdfDocument.Save(outputStream);
-                    }
-                }
-            }
+            using MemoryStream inputStream = new MemoryStream(content);
+            using WordDocument document = new WordDocument(inputStream, FormatType.Docx);
+            using DocIORenderer renderer = new DocIORenderer();
+            using PdfDocument pdfDocument = renderer.ConvertToPDF(document);
+            using FileStream outputStream = new FileStream(outputPath, FileMode.Create, FileAccess.Write);
+
+            pdfDocument.Save(outputStream);
         }
     }
 }

@@ -1,64 +1,245 @@
-﻿
 @page "/docio"
 @rendermode InteractiveServer
 @using Convert_Word_Document_to_PDF.Data
 @inject WordService WordService
 
-<h3>Word to PDF Concurrent Conversion Load Test</h3>
+<PageTitle>Word to PDF Converter</PageTitle>
 
-<div class="mb-3">
-    <label>Enter the number of concurrent PDF conversions:</label>
+<div class="converter">
+    <h2>Word to PDF Converter</h2>
+    <p class="text-muted">
+        Convert Word documents to PDF. The PDF files are saved in the <code>Output</code> folder.
+    </p>
 
-    <InputNumber @bind-Value="concurrentCount"
-                 class="form-control"
-                 min="1" />
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5 class="card-title">1. What do you want to convert?</h5>
+            <div class="btn-group" role="group" aria-label="Conversion type">
+                <button type="button"
+                        class="btn @(mode == ConversionMode.Single ? "btn-primary" : "btn-outline-primary")"
+                        @onclick="() => SelectMode(ConversionMode.Single)"
+                        disabled="@isRunning">
+                    Single document
+                </button>
+                <button type="button"
+                        class="btn @(mode == ConversionMode.Multiple ? "btn-primary" : "btn-outline-primary")"
+                        @onclick="() => SelectMode(ConversionMode.Multiple)"
+                        disabled="@isRunning">
+                    Multiple documents (folder)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (mode == ConversionMode.Single)
+    {
+        <div class="card mb-4">
+            <div class="card-body">
+                <h5 class="card-title">2. How many times should the document be converted at the same time?</h5>
+                <InputNumber @bind-Value="occurrences"
+                             class="form-control mb-3"
+                             min="1"
+                             max="@MaxOccurrences"
+                             disabled="@isRunning" />
+
+                @if (occurrences >= 1)
+                {
+                    <h5 class="card-title">3. Choose the Word document</h5>
+                    <InputFile OnChange="OnSingleFileSelected"
+                               accept=".docx"
+                               class="form-control"
+                               disabled="@isRunning" />
+
+                    @if (singleFile is not null)
+                    {
+                        <p class="mt-2 mb-0">
+                            Selected: <strong>@singleFile.Name</strong>
+                            (@FormatSize(singleFile.Size))
+                        </p>
+                    }
+                }
+            </div>
+        </div>
+    }
+    else if (mode == ConversionMode.Multiple)
+    {
+        <div class="card mb-4">
+            <div class="card-body">
+                <h5 class="card-title">2. Choose the folder that contains the Word documents</h5>
+                <InputFile OnChange="OnFolderSelected"
+                           multiple
+                           webkitdirectory
+                           accept=".docx"
+                           class="form-control"
+                           disabled="@isRunning" />
+
+                @if (folderDocuments.Count > 0)
+                {
+                    <p class="mt-2 mb-1">
+                        Found <strong>@folderDocuments.Count</strong> Word document(s):
+                    </p>
+                    <ul class="small mb-0">
+                        @foreach (IBrowserFile file in folderDocuments.Take(10))
+                        {
+                            <li>@file.Name</li>
+                        }
+                        @if (folderDocuments.Count > 10)
+                        {
+                            <li>and @(folderDocuments.Count - 10) more...</li>
+                        }
+                    </ul>
+                }
+                else if (folderChecked)
+                {
+                    <div class="alert alert-warning mt-2 mb-0">
+                        No .docx files were found in the selected folder.
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    @if (mode != ConversionMode.None)
+    {
+        <div class="d-flex align-items-center gap-3 mb-4">
+            <button class="btn btn-success btn-lg"
+                    @onclick="ConvertAsync"
+                    disabled="@(!CanConvert)">
+                @(isRunning ? "Converting..." : "Convert to PDF")
+            </button>
+
+            @if (isRunning)
+            {
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Converting</span>
+                </div>
+            }
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+
+    @if (result is not null)
+    {
+        <div class="alert alert-success">
+            <h5 class="alert-heading">Conversion completed</h5>
+            <p class="mb-1">
+                Created <strong>@result.OutputFiles.Count</strong> PDF file(s)
+                in <strong>@result.Elapsed.TotalSeconds.ToString("0.00")</strong> seconds.
+            </p>
+            <ul class="mb-0">
+                @foreach (string fileName in result.OutputFiles)
+                {
+                    <li>
+                        <a href="Output/@Uri.EscapeDataString(fileName)" target="_blank">@fileName</a>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
 </div>
 
-<button class="btn btn-primary"
-        @onclick="RunTest"
-        disabled="@isRunning">
-    @(isRunning ? "Running..." : "Start Load Test")
-</button>
-
-@if (isRunning)
-{
-    <p>PDF conversions are in progress...</p>
-}
-
-@if (!string.IsNullOrEmpty(result))
-{
-    <div class="alert alert-info mt-3">
-        <pre>@result</pre>
-    </div>
-}
-
 @code {
-    private int concurrentCount = 1;
-    private string result = string.Empty;
-    private bool isRunning = false;
+    private const int MaxOccurrences = 100;
+    private const long MaxFileSize = 50 * 1024 * 1024;
+    private const int MaxFileCount = 1000;
 
-    private async Task RunTest()
+    private enum ConversionMode { None, Single, Multiple }
+
+    private ConversionMode mode = ConversionMode.None;
+    private int occurrences = 1;
+    private IBrowserFile? singleFile;
+    private List<IBrowserFile> folderDocuments = new();
+    private bool folderChecked;
+    private bool isRunning;
+    private string? errorMessage;
+    private ConversionResult? result;
+
+    private bool CanConvert => !isRunning && (mode switch
     {
-        if (concurrentCount < 1)
-        {
-            result = "Please enter a value greater than zero.";
-            return;
-        }
+        ConversionMode.Single => singleFile is not null && occurrences >= 1 && occurrences <= MaxOccurrences,
+        ConversionMode.Multiple => folderDocuments.Count > 0,
+        _ => false
+    });
 
+    private void SelectMode(ConversionMode selectedMode)
+    {
+        mode = selectedMode;
+        singleFile = null;
+        folderDocuments = new();
+        folderChecked = false;
+        errorMessage = null;
+        result = null;
+    }
+
+    private Task OnSingleFileSelected(InputFileChangeEventArgs e)
+    {
+        singleFile = e.File;
+        errorMessage = null;
+        result = null;
+        return Task.CompletedTask;
+    }
+
+    private Task OnFolderSelected(InputFileChangeEventArgs e)
+    {
+        // Folder picking returns every file in the folder tree; keep only Word documents.
+        folderDocuments = e.GetMultipleFiles(MaxFileCount)
+            .Where(f => f.Name.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)
+                        && !f.Name.StartsWith("~$"))
+            .ToList();
+        folderChecked = true;
+        errorMessage = null;
+        result = null;
+        return Task.CompletedTask;
+    }
+
+    private async Task ConvertAsync()
+    {
         isRunning = true;
-        result = string.Empty;
+        errorMessage = null;
+        result = null;
+        StateHasChanged();
 
         try
         {
-            result = await WordService.RunLoadTest(concurrentCount);
+            if (mode == ConversionMode.Single)
+            {
+                byte[] content = await ReadFileAsync(singleFile!);
+                result = await WordService.ConvertSingleAsync(singleFile!.Name, content, occurrences);
+            }
+            else
+            {
+                List<(string FileName, byte[] Content)> documents = new();
+                foreach (IBrowserFile file in folderDocuments)
+                {
+                    documents.Add((file.Name, await ReadFileAsync(file)));
+                }
+                result = await WordService.ConvertMultipleAsync(documents);
+            }
         }
         catch (Exception ex)
         {
-            result = $"Error: {ex.Message}";
+            errorMessage = $"Conversion failed: {ex.Message}";
         }
         finally
         {
             isRunning = false;
         }
     }
+
+    private static async Task<byte[]> ReadFileAsync(IBrowserFile file)
+    {
+        using Stream stream = file.OpenReadStream(MaxFileSize);
+        using MemoryStream memory = new MemoryStream();
+        await stream.CopyToAsync(memory);
+        return memory.ToArray();
+    }
+
+    private static string FormatSize(long bytes) =>
+        bytes >= 1024 * 1024
+            ? $"{bytes / 1024.0 / 1024.0:0.0} MB"
+            : $"{bytes / 1024.0:0} KB";
 }
