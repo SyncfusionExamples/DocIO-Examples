@@ -1,0 +1,215 @@
+@page "/"
+@rendermode InteractiveServer
+@inject IWebHostEnvironment Environment
+
+<PageTitle>Word to PDF</PageTitle>
+
+<p class="text-muted">
+    Converts your Word documents to PDF at the same time (at most one conversion per CPU core runs at once, using a <code>SemaphoreSlim</code>)
+    and reports the total time. Complex-script detection is enabled in the renderer.
+    PDFs are saved in the <code>Output</code> folder.
+</p>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">1. What do you want to convert?</h5>
+        <div class="form-check">
+            <input class="form-check-input" type="radio" name="localKind" id="local-single"
+                   checked="@(localKind == LocalKind.Single)" disabled="@isRunning" @onchange="() => SelectLocalKind(LocalKind.Single)" />
+            <label class="form-check-label" for="local-single">Single document</label>
+        </div>
+        <div class="form-check">
+            <input class="form-check-input" type="radio" name="localKind" id="local-multiple"
+                   checked="@(localKind == LocalKind.Multiple)" disabled="@isRunning" @onchange="() => SelectLocalKind(LocalKind.Multiple)" />
+            <label class="form-check-label" for="local-multiple">Multiple documents (upload a folder)</label>
+        </div>
+
+        @if (localKind == LocalKind.Single)
+        {
+            <label class="form-label mt-3" for="single-file">Word document</label>
+            <InputFile id="single-file" OnChange="OnSingleFileSelected" accept=".docx" class="form-control" disabled="@isRunning" />
+            @if (singleFile is not null)
+            {
+                <p class="mt-2 mb-0">Selected: <strong>@singleFile.Name</strong> (@FormatSize(singleFile.Size))</p>
+            }
+
+            <label class="form-label mt-3" for="local-count">How many times should it be converted at the same time?</label>
+            <InputNumber id="local-count" class="form-control w-auto" @bind-Value="count" min="1" max="@MaxCount" disabled="@isRunning" />
+        }
+        else if (localKind == LocalKind.Multiple)
+        {
+            <label class="form-label mt-3" for="folder">Folder with Word documents (each file is converted once)</label>
+            <InputFile id="folder" OnChange="OnFolderSelected" multiple webkitdirectory accept=".docx" class="form-control" disabled="@isRunning" />
+            @if (folderDocuments.Count > 0)
+            {
+                <p class="mt-2 mb-1">Found <strong>@folderDocuments.Count</strong> Word document(s):</p>
+                <ul class="small mb-0">
+                    @foreach (IBrowserFile file in folderDocuments.Take(10))
+                    {
+                        <li>@file.Name</li>
+                    }
+                    @if (folderDocuments.Count > 10)
+                    {
+                        <li>and @(folderDocuments.Count - 10) more...</li>
+                    }
+                </ul>
+            }
+            else if (folderChecked)
+            {
+                <div class="alert alert-warning mt-2 mb-0">No .docx files were found in the selected folder.</div>
+            }
+        }
+    </div>
+</div>
+
+@if (localKind != LocalKind.None)
+{
+    <div class="d-flex align-items-center gap-3 mb-3">
+        <button class="btn btn-success btn-lg" @onclick="ConvertAsync" disabled="@(!CanConvert)">
+            @(isRunning ? statusText : "Convert to PDF")
+        </button>
+        @if (isRunning)
+        {
+            <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Working</span></div>
+        }
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (result is not null)
+{
+    <div class="alert alert-success">
+        <h5 class="alert-heading">Conversion completed</h5>
+        <p class="mb-1">PDFs created: <strong>@result.Files.Count</strong></p>
+        <p class="mb-2">Total time: <strong>@result.Elapsed.TotalSeconds.ToString("0.00") seconds</strong></p>
+        <ul class="mb-0 small">
+            @foreach (var f in result.Files)
+            {
+                <li><a href="Output/@Uri.EscapeDataString(f)" target="_blank">@f</a></li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    private const int MaxCount = 50;
+    private const long MaxFileSize = 50 * 1024 * 1024;
+    private const int MaxFileCount = 1000;
+
+    private enum LocalKind { None, Single, Multiple }
+
+    private record RunResult(IReadOnlyList<string> Files, TimeSpan Elapsed);
+
+    private LocalKind localKind = LocalKind.None;
+    private int count = 10;
+    private int maxConcurrency = Math.Max(1, System.Environment.ProcessorCount);
+
+    private IBrowserFile? singleFile;
+    private List<IBrowserFile> folderDocuments = new();
+    private bool folderChecked;
+
+    private bool isRunning;
+    private string statusText = "Converting...";
+    private string? errorMessage;
+    private RunResult? result;
+
+    private bool CountValid => count >= 1 && count <= MaxCount;
+
+    private bool CanConvert => !isRunning && localKind switch
+    {
+        LocalKind.Single => singleFile is not null && CountValid,
+        LocalKind.Multiple => folderDocuments.Count > 0,
+        _ => false
+    };
+
+    private void SelectLocalKind(LocalKind selected)
+    {
+        localKind = selected;
+        singleFile = null;
+        folderDocuments = new();
+        folderChecked = false;
+        errorMessage = null;
+        result = null;
+    }
+
+    private Task OnSingleFileSelected(InputFileChangeEventArgs e)
+    {
+        singleFile = e.File;
+        errorMessage = null;
+        result = null;
+        return Task.CompletedTask;
+    }
+
+    private Task OnFolderSelected(InputFileChangeEventArgs e)
+    {
+        // Folder picking returns every file in the folder tree; keep only Word documents.
+        folderDocuments = e.GetMultipleFiles(MaxFileCount)
+            .Where(f => f.Name.EndsWith(".docx", StringComparison.OrdinalIgnoreCase) && !f.Name.StartsWith("~$"))
+            .ToList();
+        folderChecked = true;
+        errorMessage = null;
+        result = null;
+        return Task.CompletedTask;
+    }
+
+    private static async Task<byte[]> ReadFileAsync(IBrowserFile file)
+    {
+        using var stream = file.OpenReadStream(MaxFileSize);
+        using var memory = new MemoryStream();
+        await stream.CopyToAsync(memory);
+        return memory.ToArray();
+    }
+
+    private static string FormatSize(long bytes) => bytes < 1024 * 1024 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes / 1048576.0:0.#} MB";
+
+    // Returns the input documents as (file name, content), one entry per PDF to create.
+    private async Task<List<(string Name, byte[] Content)>> BuildInputsAsync()
+    {
+        var inputs = new List<(string, byte[])>();
+        if (localKind == LocalKind.Single)
+        {
+            byte[] content = await ReadFileAsync(singleFile!);
+            for (int i = 0; i < count; i++)
+                inputs.Add((Path.GetFileNameWithoutExtension(singleFile!.Name), content));
+        }
+        else
+        {
+            foreach (IBrowserFile file in folderDocuments)
+                inputs.Add((Path.GetFileNameWithoutExtension(file.Name), await ReadFileAsync(file)));
+        }
+        return inputs;
+    }
+
+    private async Task ConvertAsync()
+    {
+        errorMessage = null;
+        result = null;
+        isRunning = true;
+        statusText = "Reading documents...";
+        StateHasChanged();
+        try
+        {
+            string outputFolder = Path.Combine(Environment.WebRootPath, "Output");
+            Directory.CreateDirectory(outputFolder);
+            foreach (string old in Directory.GetFiles(outputFolder, "*.pdf")) File.Delete(old);
+
+            // Reading the input happens before the stopwatch starts, so only the conversion is timed.
+            var inputs = await BuildInputsAsync();
+            var jobs = inputs.Select((d, i) => (Content: d.Content, OutputPath: Path.Combine(outputFolder, $"{i + 1:00}_{d.Name}.pdf"))).ToList();
+
+            statusText = "Converting...";
+            StateHasChanged();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await ConversionStrategies.RunAsync(ConversionStrategy.Semaphore, jobs, maxConcurrency);
+            sw.Stop();
+
+            result = new RunResult(jobs.Select(j => Path.GetFileName(j.OutputPath)).ToList(), sw.Elapsed);
+        }
+        catch (Exception ex) { errorMessage = ex.Message; }
+        finally { isRunning = false; }
+    }
+}
