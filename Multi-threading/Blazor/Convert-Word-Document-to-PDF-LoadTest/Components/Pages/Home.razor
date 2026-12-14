@@ -3,40 +3,17 @@
 @inject DocumentStore Store
 @inject IWebHostEnvironment Environment
 
-<PageTitle>Concurrent Word to PDF conversion</PageTitle>
+<PageTitle>Word to PDF</PageTitle>
 
-<h2>Concurrent Word to PDF conversion</h2>
 <p class="text-muted">
-    Converts Word documents to PDF with the selected concurrency mode and reports the total time.
-    Mail merge runs on each document and complex-script detection is enabled in the renderer.
+    Converts Word documents to PDF at the same time (at most one conversion per CPU core runs at once, using a <code>SemaphoreSlim</code>)
+    and reports the total time. Complex-script detection is enabled in the renderer.
     PDFs are saved in the <code>Output</code> folder.
 </p>
 
 <div class="card mb-3">
     <div class="card-body">
-        <h5 class="card-title">1. Concurrency mode</h5>
-        @foreach (var option in Modes)
-        {
-            <div class="form-check">
-                <input class="form-check-input" type="radio" name="mode" id="mode-@option.Value"
-                       checked="@(strategy == option.Value)" disabled="@isRunning"
-                       @onchange="() => strategy = option.Value" />
-                <label class="form-check-label" for="mode-@option.Value">
-                    <strong>@option.Label</strong> <span class="text-muted">- @option.Description</span>
-                </label>
-            </div>
-        }
-        @if (ConversionStrategies.IsCapped(strategy))
-        {
-            <label class="form-label mt-3" for="cap">Maximum concurrent conversions</label>
-            <InputNumber id="cap" class="form-control w-auto" @bind-Value="maxConcurrency" min="1" max="64" disabled="@isRunning" />
-        }
-    </div>
-</div>
-
-<div class="card mb-3">
-    <div class="card-body">
-        <h5 class="card-title">2. Where do the documents come from?</h5>
+        <h5 class="card-title">1. Where do the documents come from?</h5>
         <div class="form-check">
             <input class="form-check-input" type="radio" name="source" id="src-default"
                    checked="@(source == Source.Default)" disabled="@isRunning" @onchange="() => SelectSourceAsync(Source.Default)" />
@@ -54,7 +31,7 @@
 {
     <div class="card mb-3">
         <div class="card-body">
-            <h5 class="card-title">3. Default templates</h5>
+            <h5 class="card-title">2. Default templates</h5>
             @if (documents.Count == 0)
             {
                 <p class="mb-0">@(isRunning ? "Generating the sample documents..." : "No documents available.")</p>
@@ -93,7 +70,7 @@ else if (source == Source.Local)
 {
     <div class="card mb-3">
         <div class="card-body">
-            <h5 class="card-title">3. What do you want to convert?</h5>
+            <h5 class="card-title">2. What do you want to convert?</h5>
             <div class="form-check">
                 <input class="form-check-input" type="radio" name="localKind" id="local-single"
                        checked="@(localKind == LocalKind.Single)" disabled="@isRunning" @onchange="() => SelectLocalKind(LocalKind.Single)" />
@@ -166,7 +143,7 @@ else if (source == Source.Local)
 {
     <div class="alert alert-success">
         <h5 class="alert-heading">Conversion completed</h5>
-        <p class="mb-1">Mode: <strong>@result.Label</strong> | PDFs created: <strong>@result.Files.Count</strong></p>
+        <p class="mb-1">PDFs created: <strong>@result.Files.Count</strong></p>
         <p class="mb-2">Total time: <strong>@result.Elapsed.TotalSeconds.ToString("0.00") seconds</strong></p>
         <ul class="mb-0 small">
             @foreach (var f in result.Files)
@@ -185,19 +162,8 @@ else if (source == Source.Local)
     private enum Source { None, Default, Local }
     private enum LocalKind { None, Single, Multiple }
 
-    private record ModeOption(ConversionStrategy Value, string Label, string Description);
-    private record RunResult(string Label, IReadOnlyList<string> Files, TimeSpan Elapsed);
+    private record RunResult(IReadOnlyList<string> Files, TimeSpan Elapsed);
 
-    private static readonly ModeOption[] Modes =
-    {
-        new(ConversionStrategy.TaskRun, "Task.Run + Task.WhenAll", "all conversions start at once, no limit"),
-        new(ConversionStrategy.Parallel, "Parallel.ForEachAsync", "limited by MaxDegreeOfParallelism"),
-        new(ConversionStrategy.Semaphore, "SemaphoreSlim", "all tasks created, a semaphore limits how many run"),
-        new(ConversionStrategy.Channel, "Channel with worker tasks", "a bounded queue feeds a fixed number of workers"),
-        new(ConversionStrategy.Threads, "Thread objects", "one dedicated thread per conversion, no limit"),
-    };
-
-    private ConversionStrategy strategy = ConversionStrategy.TaskRun;
     private Source source = Source.None;
     private LocalKind localKind = LocalKind.None;
     private bool sameDocument = true;
@@ -347,10 +313,10 @@ else if (source == Source.Local)
             statusText = "Converting...";
             StateHasChanged();
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            await ConversionStrategies.RunAsync(strategy, jobs, maxConcurrency);
+            await ConversionStrategies.RunAsync(ConversionStrategy.Semaphore, jobs, maxConcurrency);
             sw.Stop();
 
-            result = new RunResult(Modes.First(m => m.Value == strategy).Label,
+            result = new RunResult(
                 jobs.Select(j => Path.GetFileName(j.OutputPath)).ToList(), sw.Elapsed);
         }
         catch (Exception ex) { errorMessage = ex.Message; }

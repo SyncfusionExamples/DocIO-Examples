@@ -1,0 +1,88 @@
+@page "/mail-merge"
+@rendermode InteractiveServer
+@inject IWebHostEnvironment Environment
+
+<PageTitle>Mail merge and convert to PDF</PageTitle>
+
+<p class="text-muted">
+    Creates a loan sanction template from scratch, then runs the mail merge on it the chosen number of times at the same time
+    (at most one per CPU core at once, using a <code>SemaphoreSlim</code>) and converts each merged document to PDF.
+    The template has simple merge fields and an <code>Applicant</code> group that repeats once per applicant.
+    It contains Hindi text, and complex-script detection is enabled in the renderer.
+    PDFs are saved in the <code>Output</code> folder.
+</p>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">How many times should the same document be mail merged and converted?</h5>
+        <InputNumber id="mm-count" class="form-control w-auto" @bind-Value="count" min="1" max="@MaxCount" disabled="@isRunning" />
+    </div>
+</div>
+
+<div class="d-flex align-items-center gap-3 mb-3">
+    <button class="btn btn-success btn-lg" @onclick="ConvertAsync" disabled="@(isRunning || count < 1 || count > MaxCount)">
+        @(isRunning ? "Converting..." : "Mail merge and convert to PDF")
+    </button>
+    @if (isRunning)
+    {
+        <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Working</span></div>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (result is not null)
+{
+    <div class="alert alert-success">
+        <h5 class="alert-heading">Mail merge and conversion completed</h5>
+        <p class="mb-1">PDFs created: <strong>@result.Files.Count</strong></p>
+        <p class="mb-2">Total time: <strong>@result.Elapsed.TotalSeconds.ToString("0.00") seconds</strong></p>
+        <p class="small mb-1">Template: <a href="Output/LoanTemplate.docx" target="_blank">LoanTemplate.docx</a></p>
+        <ul class="mb-0 small">
+            @foreach (var f in result.Files)
+            {
+                <li><a href="Output/@Uri.EscapeDataString(f)" target="_blank">@f</a></li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    private const int MaxCount = 50;
+
+    private record RunResult(IReadOnlyList<string> Files, TimeSpan Elapsed);
+
+    private int count = 10;
+    private bool isRunning;
+    private string? errorMessage;
+    private RunResult? result;
+
+    private async Task ConvertAsync()
+    {
+        errorMessage = null;
+        result = null;
+        isRunning = true;
+        try
+        {
+            string outputFolder = Path.Combine(Environment.WebRootPath, "Output");
+            Directory.CreateDirectory(outputFolder);
+            foreach (string old in Directory.GetFiles(outputFolder, "*.pdf")) File.Delete(old);
+
+            // The template is built before the stopwatch starts, so only mail merge and conversion are timed.
+            byte[] template = await Task.Run(LoanTemplate.Create);
+            await File.WriteAllBytesAsync(Path.Combine(outputFolder, "LoanTemplate.docx"), template);
+            var paths = Enumerable.Range(1, count).Select(i => Path.Combine(outputFolder, $"LoanSanction_{i:00}.pdf")).ToList();
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await MailMergeConversion.RunAsync(template, paths, System.Environment.ProcessorCount);
+            sw.Stop();
+
+            result = new RunResult(paths.Select(Path.GetFileName).ToList()!, sw.Elapsed);
+        }
+        catch (Exception ex) { errorMessage = ex.Message; }
+        finally { isRunning = false; }
+    }
+}

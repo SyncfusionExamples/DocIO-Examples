@@ -10,11 +10,12 @@ public static class ConversionStrategies
 {
     // Converts one Word document to PDF. AutoDetectComplexScript is required so that
     // Hindi (Devanagari) text is shaped correctly.
-    public static void ConvertOne(byte[] content, string outputPath)
+    // beforeRender lets the caller change the document first (for example run a mail merge).
+    public static void ConvertOne(byte[] content, string outputPath, Action<WordDocument>? beforeRender = null)
     {
         using MemoryStream inputStream = new(content);
         using WordDocument document = new(inputStream, FormatType.Docx);
-        MailMergeData.Apply(document);
+        beforeRender?.Invoke(document);
 
         // Raised only when a font is not installed (for example Mangal on Linux).
         document.FontSettings.SubstituteFont += (_, e) =>
