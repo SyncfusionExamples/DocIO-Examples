@@ -14,6 +14,8 @@ public static class ConversionStrategies
     {
         using MemoryStream inputStream = new(content);
         using WordDocument document = new(inputStream, FormatType.Docx);
+        MailMergeData.Apply(document);
+
         // Raised only when a font is not installed (for example Mangal on Linux).
         document.FontSettings.SubstituteFont += (_, e) =>
         {

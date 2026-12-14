@@ -94,6 +94,7 @@ public static class ComplexDocumentFactory
         hi.ParagraphFormat.HorizontalAlignment = HorizontalAlignment.Center;
         AppendHindi(hi, "वार्षिक रिपोर्ट एवं परिचालन दस्तावेज़", 20).CharacterFormat.Bold = true;
         cover.AddParagraph().AppendPicture(MakePng(700, 300, seed * 100));
+        AddMailMergeBlock(cover);
         IWParagraph toc = cover.AddParagraph();
         toc.AppendText("Table of Contents").CharacterFormat.Bold = true;
         cover.AddParagraph().AppendTOC(1, 2);
@@ -163,6 +164,40 @@ public static class ComplexDocumentFactory
             }
         }
         return doc;
+    }
+
+    // Mail merge template: simple merge fields plus a repeating table region ("Orders").
+    // The values are filled in by MailMergeData.Apply just before the PDF conversion.
+    static void AddMailMergeBlock(IWSection s)
+    {
+        IWParagraph p = s.AddParagraph();
+        p.AppendText("Prepared for: ");
+        p.AppendField("CustomerName", FieldType.FieldMergeField);
+        p.AppendText("   Company: ");
+        p.AppendField("CompanyName", FieldType.FieldMergeField);
+        p.AppendText("   Date: ");
+        p.AppendField("ReportDate", FieldType.FieldMergeField);
+
+        IWParagraph hp = s.AddParagraph();
+        AppendHindi(hp, "ग्राहक का नाम: ");
+        IWField hindiField = hp.AppendField("CustomerNameHindi", FieldType.FieldMergeField);
+        hindiField.CharacterFormat.FontName = "Mangal";
+        hindiField.CharacterFormat.FontNameBidi = "Mangal";
+
+        IWTable t = s.AddTable();
+        t.ResetCells(2, 3);
+        t.TableFormat.Borders.BorderType = BorderStyle.Single;
+        t[0, 0].AddParagraph().AppendText("Order Id").CharacterFormat.Bold = true;
+        t[0, 1].AddParagraph().AppendText("Item").CharacterFormat.Bold = true;
+        t[0, 2].AddParagraph().AppendText("Amount").CharacterFormat.Bold = true;
+        // The row between TableStart and TableEnd is repeated once per record.
+        IWParagraph c0 = t[1, 0].AddParagraph();
+        c0.AppendField("TableStart:Orders", FieldType.FieldMergeField);
+        c0.AppendField("OrderId", FieldType.FieldMergeField);
+        t[1, 1].AddParagraph().AppendField("Item", FieldType.FieldMergeField);
+        IWParagraph c2 = t[1, 2].AddParagraph();
+        c2.AppendField("Amount", FieldType.FieldMergeField);
+        c2.AppendField("TableEnd:Orders", FieldType.FieldMergeField);
     }
 
     static void AddTable(IWSection s, Profile p, Random rnd, int chapter)

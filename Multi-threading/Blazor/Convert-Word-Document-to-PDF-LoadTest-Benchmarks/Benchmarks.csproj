@@ -11,6 +11,7 @@
     <!-- Reuse the conversion strategies and the document generator of the Blazor app. -->
     <Compile Include="..\Convert-Word-Document-to-PDF-LoadTest\ConversionStrategies.cs" />
     <Compile Include="..\Convert-Word-Document-to-PDF-LoadTest\ComplexDocumentFactory.cs" />
+    <Compile Include="..\Convert-Word-Document-to-PDF-LoadTest\MailMergeData.cs" />
   </ItemGroup>
 
   <ItemGroup>
