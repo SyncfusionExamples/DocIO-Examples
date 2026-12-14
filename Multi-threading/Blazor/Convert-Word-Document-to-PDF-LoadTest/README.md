@@ -7,9 +7,9 @@ This Blazor Server app converts Word documents to PDF at the same time and shows
 Converts your own documents directly, with no mail merge. The app does not generate any documents for this tab. Choose one of two options:
 
 - **Single document:** upload one document and say how many times to convert it at the same time.
-- **Multiple documents:** upload a whole folder. Each file in the folder is converted once, all at the same time.
+- **Multiple documents:** upload a whole folder. Each file in the folder is converted once.
 
-For a single document, you also choose the approach that runs the conversions:
+For both options, you choose the approach that runs the conversions:
 
 - **Task.Run + WhenAll:** starts every conversion at once, with no limit.
 - **Parallel.ForEachAsync (limited):** runs a set number of conversions at a time.
@@ -17,7 +17,7 @@ For a single document, you also choose the approach that runs the conversions:
 - **Channel workers (limited):** a fixed number of worker tasks read jobs from a queue.
 - **Thread objects:** starts one dedicated thread per conversion, with no limit.
 
-For the limited approaches you can set the maximum number of conversions at the same time. It defaults to the number of CPU cores.
+For the limited approaches, the maximum number of conversions at the same time is the number of CPU cores. For a single document you can change this number on the page.
 
 ## Tab 2: Mail merge and convert to PDF
 

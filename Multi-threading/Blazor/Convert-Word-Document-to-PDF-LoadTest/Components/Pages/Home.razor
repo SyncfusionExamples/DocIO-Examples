@@ -64,8 +64,6 @@
 
 @if (localKind != LocalKind.None)
 {
-    @if (localKind == LocalKind.Single)
-    {
     <div class="card mb-3">
         <div class="card-body">
             <h5 class="card-title">2. Which approach should run the conversions?</h5>
@@ -77,14 +75,13 @@
                     <label class="form-check-label" for="strategy-@option">@ConversionStrategies.DisplayName(option)</label>
                 </div>
             }
-            @if (ConversionStrategies.IsLimited(strategy))
+            @if (localKind == LocalKind.Single && ConversionStrategies.IsLimited(strategy))
             {
                 <label class="form-label mt-3" for="max-concurrency">Maximum conversions at the same time</label>
                 <InputNumber id="max-concurrency" class="form-control w-auto" @bind-Value="maxConcurrency" min="1" disabled="@isRunning" />
             }
         </div>
     </div>
-    }
 
     <div class="d-flex align-items-center gap-3 mb-3">
         <button class="btn btn-success btn-lg" @onclick="ConvertAsync" disabled="@(!CanConvert)">
@@ -227,7 +224,7 @@
             statusText = "Converting...";
             StateHasChanged();
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            await ConversionStrategies.RunAsync(localKind == LocalKind.Single ? strategy : ConversionStrategy.TaskRun, jobs, maxConcurrency);
+            await ConversionStrategies.RunAsync(strategy, jobs, maxConcurrency);
             sw.Stop();
 
             result = new RunResult(jobs.Select(j => Path.GetFileName(j.OutputPath)).ToList(), sw.Elapsed);
