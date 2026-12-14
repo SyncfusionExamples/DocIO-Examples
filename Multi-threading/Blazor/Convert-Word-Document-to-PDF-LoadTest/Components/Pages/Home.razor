@@ -1,0 +1,181 @@
+@page "/"
+@rendermode InteractiveServer
+@inject DocumentStore Store
+@inject IWebHostEnvironment Environment
+
+<PageTitle>Concurrent Word to PDF conversion</PageTitle>
+
+<h2>Concurrent Word to PDF conversion</h2>
+<p class="text-muted">
+    Converts complex Word documents (large tables, images, Hindi text) to PDF with the selected concurrency mode
+    and reports the total time. Complex-script detection is enabled in the renderer. PDFs are saved in the <code>Output</code> folder.
+</p>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">1. Concurrency mode</h5>
+        @foreach (var option in Modes)
+        {
+            <div class="form-check">
+                <input class="form-check-input" type="radio" name="mode" id="mode-@option.Value"
+                       checked="@(strategy == option.Value)" disabled="@isRunning"
+                       @onchange="() => strategy = option.Value" />
+                <label class="form-check-label" for="mode-@option.Value">
+                    <strong>@option.Label</strong> <span class="text-muted">- @option.Description</span>
+                </label>
+            </div>
+        }
+        @if (ConversionStrategies.IsCapped(strategy))
+        {
+            <label class="form-label mt-3" for="cap">Maximum concurrent conversions</label>
+            <InputNumber id="cap" class="form-control w-auto" @bind-Value="maxConcurrency" min="1" max="64" disabled="@isRunning" />
+        }
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">2. Documents to convert</h5>
+        <div class="form-check">
+            <input class="form-check-input" type="radio" name="source" id="src-same"
+                   checked="@sameDocument" disabled="@isRunning" @onchange="() => sameDocument = true" />
+            <label class="form-check-label" for="src-same">Same Word document, converted multiple times</label>
+        </div>
+        <div class="form-check">
+            <input class="form-check-input" type="radio" name="source" id="src-diff"
+                   checked="@(!sameDocument)" disabled="@isRunning" @onchange="() => sameDocument = false" />
+            <label class="form-check-label" for="src-diff">Different Word documents (the 10 sample documents, reused in turn)</label>
+        </div>
+
+        @if (sameDocument && documents.Count > 0)
+        {
+            <label class="form-label mt-3" for="doc">Document</label>
+            <select id="doc" class="form-select w-auto" @bind="selectedDocument" disabled="@isRunning">
+                @foreach (var path in documents)
+                {
+                    <option value="@path">@Path.GetFileName(path)</option>
+                }
+            </select>
+        }
+
+        <label class="form-label mt-3" for="count">Number of simultaneous conversions</label>
+        <InputNumber id="count" class="form-control w-auto" @bind-Value="count" min="1" max="@MaxCount" disabled="@isRunning" />
+    </div>
+</div>
+
+<div class="d-flex align-items-center gap-3 mb-3">
+    <button class="btn btn-success btn-lg" @onclick="ConvertAsync" disabled="@(isRunning || count < 1 || count > MaxCount)">
+        @(isRunning ? statusText : "Convert to PDF")
+    </button>
+    <button class="btn btn-outline-secondary" @onclick="RegenerateAsync" disabled="@isRunning">Regenerate sample documents</button>
+    @if (isRunning)
+    {
+        <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Working</span></div>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (result is not null)
+{
+    <div class="alert alert-success">
+        <h5 class="alert-heading">Conversion completed</h5>
+        <p class="mb-1">
+            Mode: <strong>@result.Label</strong> |
+            Documents: <strong>@(result.Same ? "same document" : "different documents")</strong> |
+            PDFs created: <strong>@result.Files.Count</strong>
+        </p>
+        <p class="mb-1">Total time: <strong>@result.Elapsed.TotalSeconds.ToString("0.00") seconds</strong></p>
+        <p class="mb-2">Process peak memory so far: <strong>@result.PeakMemoryMb MB</strong> (it only grows until the app restarts)</p>
+        <ul class="mb-0 small">
+            @foreach (var f in result.Files)
+            {
+                <li><a href="Output/@Uri.EscapeDataString(f)" target="_blank">@f</a></li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    private const int MaxCount = 50;
+
+    private record ModeOption(ConversionStrategy Value, string Label, string Description);
+    private record RunResult(string Label, bool Same, IReadOnlyList<string> Files, TimeSpan Elapsed, long PeakMemoryMb);
+
+    private static readonly ModeOption[] Modes =
+    {
+        new(ConversionStrategy.Sequential, "Sequential", "one document after another"),
+        new(ConversionStrategy.TaskRun, "Task.Run + Task.WhenAll", "all conversions start at once, no limit"),
+        new(ConversionStrategy.Parallel, "Parallel.ForEachAsync", "limited by MaxDegreeOfParallelism"),
+        new(ConversionStrategy.Semaphore, "SemaphoreSlim", "all tasks created, a semaphore limits how many run"),
+        new(ConversionStrategy.Channel, "Channel with worker tasks", "a bounded queue feeds a fixed number of workers"),
+        new(ConversionStrategy.Threads, "Thread objects", "one dedicated thread per conversion, no limit"),
+    };
+
+    private ConversionStrategy strategy = ConversionStrategy.TaskRun;
+    private bool sameDocument = true;
+    private int count = 10;
+    private int maxConcurrency = Math.Max(1, System.Environment.ProcessorCount);
+    private IReadOnlyList<string> documents = Array.Empty<string>();
+    private string? selectedDocument;
+    private bool isRunning;
+    private string statusText = "Converting...";
+    private string? errorMessage;
+    private RunResult? result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDocumentsAsync(false);
+    }
+
+    private async Task LoadDocumentsAsync(bool regenerate)
+    {
+        isRunning = true;
+        statusText = "Preparing sample documents...";
+        StateHasChanged();
+        try
+        {
+            documents = await Store.GetDocumentPathsAsync(regenerate);
+            selectedDocument = documents.FirstOrDefault();
+        }
+        catch (Exception ex) { errorMessage = ex.Message; }
+        finally { isRunning = false; }
+    }
+
+    private Task RegenerateAsync() => LoadDocumentsAsync(true);
+
+    private async Task ConvertAsync()
+    {
+        errorMessage = null;
+        result = null;
+        isRunning = true;
+        statusText = "Converting...";
+        try
+        {
+            string outputFolder = Path.Combine(Environment.WebRootPath, "Output");
+            Directory.CreateDirectory(outputFolder);
+            foreach (string old in Directory.GetFiles(outputFolder, "*.pdf")) File.Delete(old);
+
+            var contents = documents.ToDictionary(p => p, File.ReadAllBytes);
+            var jobs = Enumerable.Range(0, count).Select(i =>
+            {
+                string source = sameDocument ? (selectedDocument ?? documents[0]) : documents[i % documents.Count];
+                string name = $"{i + 1:00}_{Path.GetFileNameWithoutExtension(source)}.pdf";
+                return (Content: contents[source], OutputPath: Path.Combine(outputFolder, name));
+            }).ToList();
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await ConversionStrategies.RunAsync(strategy, jobs, maxConcurrency);
+            sw.Stop();
+
+            result = new RunResult(Modes.First(m => m.Value == strategy).Label, sameDocument,
+                jobs.Select(j => Path.GetFileName(j.OutputPath)).ToList(), sw.Elapsed,
+                System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64 / 1048576);
+        }
+        catch (Exception ex) { errorMessage = ex.Message; }
+        finally { isRunning = false; }
+    }
+}

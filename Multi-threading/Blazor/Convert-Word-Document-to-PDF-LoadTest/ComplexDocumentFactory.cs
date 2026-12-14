@@ -34,8 +34,29 @@ public static class ComplexDocumentFactory
         "In accordance with the provisions set out in this section, each party shall exercise reasonable care and diligence, and shall notify the other party promptly of any material change in circumstances.",
         "Performance indicators were measured against the baseline established in the previous period; variances above the agreed tolerance are explained in the supporting schedules and appendices.",
         "Operators must verify that all safety interlocks are engaged before commissioning, and record the inspection results in the maintenance log together with the date, time and responsible engineer.",
-        "Preliminary results indicate a statistically significant improvement in the treatment cohort (p &lt; 0.05), although further longitudinal analysis is required to confirm the durability of the effect.",
+        "Preliminary results indicate a statistically significant improvement in the treatment cohort (p < 0.05), although further longitudinal analysis is required to confirm the durability of the effect.",
     };
+
+    // Hindi (Devanagari) text: conjuncts and matras need complex-script shaping when rendered to PDF.
+    static readonly string[] Hindi =
+    {
+        "संगठन सभी क्षेत्रों और व्यावसायिक इकाइयों में अल्पकालिक लाभप्रदता और दीर्घकालिक हितधारक मूल्य के बीच संतुलन बनाते हुए लचीले संचालन में निवेश करना जारी रखता है।",
+        "इस खंड में निर्धारित प्रावधानों के अनुसार, प्रत्येक पक्ष उचित सावधानी और परिश्रम से कार्य करेगा और परिस्थितियों में किसी भी महत्वपूर्ण परिवर्तन की सूचना दूसरे पक्ष को तुरंत देगा।",
+        "प्रदर्शन संकेतकों को पिछली अवधि में स्थापित आधार रेखा के विरुद्ध मापा गया; सहमत सीमा से अधिक भिन्नताओं की व्याख्या सहायक अनुसूचियों और परिशिष्टों में दी गई है।",
+        "संचालकों को कमीशनिंग से पहले यह सत्यापित करना होगा कि सभी सुरक्षा इंटरलॉक सक्रिय हैं, और निरीक्षण के परिणाम दिनांक, समय तथा उत्तरदायी अभियंता के साथ रखरखाव पंजिका में दर्ज करने होंगे।",
+        "प्रारंभिक परिणाम उपचार समूह में सांख्यिकीय रूप से महत्वपूर्ण सुधार दर्शाते हैं, हालांकि प्रभाव की स्थायित्व की पुष्टि के लिए आगे दीर्घकालिक विश्लेषण आवश्यक है।",
+    };
+
+    static readonly string[] HindiTopics = { "परिचालन अवलोकन", "जोखिम और अनुपालन", "वित्तीय स्थिति", "सेवा स्तर", "सुरक्षा प्रक्रियाएँ" };
+
+    static IWTextRange AppendHindi(IWParagraph para, string text, float? size = null)
+    {
+        IWTextRange r = para.AppendText(text);
+        r.CharacterFormat.FontName = "Mangal";
+        r.CharacterFormat.FontNameBidi = "Mangal";
+        if (size.HasValue) { r.CharacterFormat.FontSize = size.Value; r.CharacterFormat.FontSizeBidi = size.Value; }
+        return r;
+    }
 
     public static void GenerateAll(string folder)
     {
@@ -69,6 +90,9 @@ public static class ComplexDocumentFactory
         t.ParagraphFormat.BeforeSpacing = 160;
         IWTextRange tr = t.AppendText(p.Title);
         tr.CharacterFormat.FontSize = 34; tr.CharacterFormat.Bold = true; tr.CharacterFormat.TextColor = Color.FromArgb(31, 78, 121);
+        IWParagraph hi = cover.AddParagraph();
+        hi.ParagraphFormat.HorizontalAlignment = HorizontalAlignment.Center;
+        AppendHindi(hi, "वार्षिक रिपोर्ट एवं परिचालन दस्तावेज़", 20).CharacterFormat.Bold = true;
         cover.AddParagraph().AppendPicture(MakePng(700, 300, seed * 100));
         IWParagraph toc = cover.AddParagraph();
         toc.AppendText("Table of Contents").CharacterFormat.Bold = true;
@@ -84,7 +108,8 @@ public static class ComplexDocumentFactory
 
             IWParagraph h = s.AddParagraph();
             h.ApplyStyle(BuiltinStyle.Heading1);
-            h.AppendText($"Chapter {c}: {Topic(rnd)}");
+            h.AppendText($"Chapter {c}: {Topic(rnd)} / ");
+            AppendHindi(h, $"अध्याय {c}: {HindiTopics[rnd.Next(HindiTopics.Length)]}");
 
             if (p.Columns && c % 2 == 0)
                 s.AddColumn(s.PageSetup.ClientWidth / 2 - 10, 20);
@@ -97,7 +122,9 @@ public static class ComplexDocumentFactory
                 if (i % 5 == 0) { var sub = s.AddParagraph(); sub.ApplyStyle(BuiltinStyle.Heading2); sub.AppendText($"{c}.{i / 5 + 1} {Topic(rnd)}"); }
                 for (int k = 0; k < 4; k++)
                 {
-                    IWTextRange r = para.AppendText(Lorem[rnd.Next(Lorem.Length)] + " ");
+                    IWTextRange r = rnd.Next(3) == 0
+                        ? AppendHindi(para, Hindi[rnd.Next(Hindi.Length)] + " ")
+                        : para.AppendText(Lorem[rnd.Next(Lorem.Length)] + " ");
                     if (rnd.Next(7) == 0) r.CharacterFormat.Bold = true;
                     if (rnd.Next(9) == 0) r.CharacterFormat.Italic = true;
                     if (rnd.Next(13) == 0) r.CharacterFormat.TextBackgroundColor = Color.FromArgb(255, 242, 204);
@@ -113,6 +140,7 @@ public static class ComplexDocumentFactory
                     IWParagraph li = s.AddParagraph();
                     li.ListFormat.ApplyDefBulletStyle();
                     li.AppendText("Key action: " + Lorem[rnd.Next(Lorem.Length)]);
+                    AppendHindi(li, " मुख्य कार्य: " + Hindi[rnd.Next(Hindi.Length)]);
                 }
                 if (p.Shapes && i == 2)
                 {
@@ -152,7 +180,10 @@ public static class ComplexDocumentFactory
                 if (r == 0) cell.CellFormat.BackColor = Color.FromArgb(31, 78, 121);
                 else if (r % 2 == 0) cell.CellFormat.BackColor = Color.FromArgb(242, 242, 242);
                 IWParagraph cp = cell.AddParagraph();
-                IWTextRange tr = cp.AppendText(r == 0 ? $"Column {c + 1}" : $"{(rnd.Next(100000) / 100.0):N2} " + (c == 0 ? "Item description text" : ""));
+                IWTextRange tr = r > 0 && c == 1
+                    ? AppendHindi(cp, "मद का विवरण: " + HindiTopics[rnd.Next(HindiTopics.Length)])
+                    : r == 0 && c == 0 ? AppendHindi(cp, "कॉलम 1")
+                    : cp.AppendText(r == 0 ? $"Column {c + 1}" : $"{(rnd.Next(100000) / 100.0):N2} " + (c == 0 ? "Item description text" : ""));
                 tr.CharacterFormat.FontSize = 8.5f;
                 if (r == 0) { tr.CharacterFormat.Bold = true; tr.CharacterFormat.TextColor = Color.White; }
                 if (p.NestedTables && r > 0 && r % 10 == 5 && c == p.TableCols - 1)
