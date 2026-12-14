@@ -204,7 +204,7 @@
             statusText = "Converting...";
             StateHasChanged();
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            await ConversionStrategies.RunAsync(ConversionStrategy.Semaphore, jobs, maxConcurrency);
+            await ConversionStrategies.RunAsync(jobs, maxConcurrency);
             sw.Stop();
 
             result = new RunResult(jobs.Select(j => Path.GetFileName(j.OutputPath)).ToList(), sw.Elapsed);

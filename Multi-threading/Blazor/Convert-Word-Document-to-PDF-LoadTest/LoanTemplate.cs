@@ -11,6 +11,15 @@ using Syncfusion.Drawing;
 // renderer dropped the first word of such runs in testing.
 public static class LoanTemplate
 {
+    static IWTextRange AppendHindi(IWParagraph para, string text, float? size = null)
+    {
+        IWTextRange r = para.AppendText(text);
+        r.CharacterFormat.FontName = "Mangal";
+        r.CharacterFormat.FontNameBidi = "Mangal";
+        if (size.HasValue) { r.CharacterFormat.FontSize = size.Value; r.CharacterFormat.FontSizeBidi = size.Value; }
+        return r;
+    }
+
     public class Applicant
     {
         public string ApplicantNumber { get; set; } = "";
@@ -37,7 +46,7 @@ public static class LoanTemplate
         title.ApplyStyle(BuiltinStyle.Heading2);
         title.ParagraphFormat.HorizontalAlignment = HorizontalAlignment.Center;
         title.AppendText("LOAN SANCTION AND APPLICANT INFORMATION SHEET / ");
-        ComplexDocumentFactory.AppendHindi(title, "ऋण स्वीकृति एवं आवेदक सूचना पत्रक");
+        AppendHindi(title, "ऋण स्वीकृति एवं आवेदक सूचना पत्रक");
         Text(s, "This document serves as the official loan sanction and applicant information record. The details were provided by the applicant(s) and verified against the submitted documents.",
             "यह दस्तावेज़ ऋण स्वीकृति और आवेदक की जानकारी का आधिकारिक अभिलेख है।");
 
@@ -176,7 +185,7 @@ public static class LoanTemplate
         IWParagraph p = s.AddParagraph();
         p.ApplyStyle(BuiltinStyle.Heading2);
         p.AppendText(english + " / ");
-        ComplexDocumentFactory.AppendHindi(p, hindi);
+        AppendHindi(p, hindi);
     }
 
     static void Text(IWSection s, string english, string hindi)
@@ -184,7 +193,7 @@ public static class LoanTemplate
         IWParagraph p = s.AddParagraph();
         p.ParagraphFormat.AfterSpacing = 6;
         p.AppendText(english + " ");
-        ComplexDocumentFactory.AppendHindi(p, hindi);
+        AppendHindi(p, hindi);
     }
 
     static void Table(IWSection s, string leftHeader, string rightHeader, params (string English, string Hindi, string Field)[] rows)
@@ -199,7 +208,7 @@ public static class LoanTemplate
         {
             IWParagraph label = t[r + 1, 0].AddParagraph();
             label.AppendText(rows[r].English + " / ");
-            ComplexDocumentFactory.AppendHindi(label, rows[r].Hindi);
+            AppendHindi(label, rows[r].Hindi);
             t[r + 1, 0].CellFormat.BackColor = Color.FromArgb(245, 245, 245);
             Field(t[r + 1, 1].AddParagraph(), rows[r].Field);
         }
