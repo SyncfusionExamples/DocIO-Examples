@@ -64,6 +64,8 @@
 
 @if (localKind != LocalKind.None)
 {
+    @if (localKind == LocalKind.Single)
+    {
     <div class="card mb-3">
         <div class="card-body">
             <h5 class="card-title">2. Which approach should run the conversions?</h5>
@@ -82,6 +84,7 @@
             }
         </div>
     </div>
+    }
 
     <div class="d-flex align-items-center gap-3 mb-3">
         <button class="btn btn-success btn-lg" @onclick="ConvertAsync" disabled="@(!CanConvert)">
@@ -224,7 +227,7 @@
             statusText = "Converting...";
             StateHasChanged();
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            await ConversionStrategies.RunAsync(strategy, jobs, maxConcurrency);
+            await ConversionStrategies.RunAsync(localKind == LocalKind.Single ? strategy : ConversionStrategy.TaskRun, jobs, maxConcurrency);
             sw.Stop();
 
             result = new RunResult(jobs.Select(j => Path.GetFileName(j.OutputPath)).ToList(), sw.Elapsed);
