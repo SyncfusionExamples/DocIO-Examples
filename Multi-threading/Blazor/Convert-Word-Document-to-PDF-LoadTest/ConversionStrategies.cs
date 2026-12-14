@@ -4,7 +4,7 @@ using Syncfusion.DocIORenderer;
 using Syncfusion.Pdf;
 using System.Threading.Channels;
 
-public enum ConversionStrategy { Sequential, TaskRun, Parallel, Semaphore, Channel, Threads }
+public enum ConversionStrategy { TaskRun, Parallel, Semaphore, Channel, Threads }
 
 public static class ConversionStrategies
 {
@@ -37,10 +37,6 @@ public static class ConversionStrategies
         maxConcurrency = Math.Max(1, maxConcurrency);
         switch (strategy)
         {
-            case ConversionStrategy.Sequential:
-                await Task.Run(() => { foreach (var j in jobs) ConvertOne(j.Content, j.OutputPath); });
-                break;
-
             case ConversionStrategy.TaskRun:
                 await Task.WhenAll(jobs.Select(j => Task.Run(() => ConvertOne(j.Content, j.OutputPath))));
                 break;

@@ -7,8 +7,9 @@
 
 <h2>Concurrent Word to PDF conversion</h2>
 <p class="text-muted">
-    Converts complex Word documents (large tables, images, Hindi text) to PDF with the selected concurrency mode
-    and reports the total time. Complex-script detection is enabled in the renderer. PDFs are saved in the <code>Output</code> folder.
+    Converts Word documents to PDF with the selected concurrency mode and reports the total time.
+    Mail merge runs on each document and complex-script detection is enabled in the renderer.
+    PDFs are saved in the <code>Output</code> folder.
 </p>
 
 <div class="card mb-3">
@@ -35,44 +36,128 @@
 
 <div class="card mb-3">
     <div class="card-body">
-        <h5 class="card-title">2. Documents to convert</h5>
+        <h5 class="card-title">2. Where do the documents come from?</h5>
         <div class="form-check">
-            <input class="form-check-input" type="radio" name="source" id="src-same"
-                   checked="@sameDocument" disabled="@isRunning" @onchange="() => sameDocument = true" />
-            <label class="form-check-label" for="src-same">Same Word document, converted multiple times</label>
+            <input class="form-check-input" type="radio" name="source" id="src-default"
+                   checked="@(source == Source.Default)" disabled="@isRunning" @onchange="() => SelectSourceAsync(Source.Default)" />
+            <label class="form-check-label" for="src-default">Use default templates (10 generated sample documents)</label>
         </div>
         <div class="form-check">
-            <input class="form-check-input" type="radio" name="source" id="src-diff"
-                   checked="@(!sameDocument)" disabled="@isRunning" @onchange="() => sameDocument = false" />
-            <label class="form-check-label" for="src-diff">Different Word documents (the 10 sample documents, reused in turn)</label>
+            <input class="form-check-input" type="radio" name="source" id="src-local"
+                   checked="@(source == Source.Local)" disabled="@isRunning" @onchange="() => SelectSourceAsync(Source.Local)" />
+            <label class="form-check-label" for="src-local">Import from local</label>
         </div>
-
-        @if (sameDocument && documents.Count > 0)
-        {
-            <label class="form-label mt-3" for="doc">Document</label>
-            <select id="doc" class="form-select w-auto" @bind="selectedDocument" disabled="@isRunning">
-                @foreach (var path in documents)
-                {
-                    <option value="@path">@Path.GetFileName(path)</option>
-                }
-            </select>
-        }
-
-        <label class="form-label mt-3" for="count">Number of simultaneous conversions</label>
-        <InputNumber id="count" class="form-control w-auto" @bind-Value="count" min="1" max="@MaxCount" disabled="@isRunning" />
     </div>
 </div>
 
-<div class="d-flex align-items-center gap-3 mb-3">
-    <button class="btn btn-success btn-lg" @onclick="ConvertAsync" disabled="@(isRunning || count < 1 || count > MaxCount)">
-        @(isRunning ? statusText : "Convert to PDF")
-    </button>
-    <button class="btn btn-outline-secondary" @onclick="RegenerateAsync" disabled="@isRunning">Regenerate sample documents</button>
-    @if (isRunning)
-    {
-        <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Working</span></div>
-    }
-</div>
+@if (source == Source.Default)
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <h5 class="card-title">3. Default templates</h5>
+            @if (documents.Count == 0)
+            {
+                <p class="mb-0">@(isRunning ? "Generating the sample documents..." : "No documents available.")</p>
+            }
+            else
+            {
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="defaultKind" id="def-same"
+                           checked="@sameDocument" disabled="@isRunning" @onchange="() => sameDocument = true" />
+                    <label class="form-check-label" for="def-same">Same document, converted multiple times</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="defaultKind" id="def-diff"
+                           checked="@(!sameDocument)" disabled="@isRunning" @onchange="() => sameDocument = false" />
+                    <label class="form-check-label" for="def-diff">Different documents (the 10 samples, reused in turn)</label>
+                </div>
+
+                @if (sameDocument)
+                {
+                    <label class="form-label mt-3" for="doc">Document</label>
+                    <select id="doc" class="form-select w-auto" @bind="selectedDocument" disabled="@isRunning">
+                        @foreach (var path in documents)
+                        {
+                            <option value="@path">@Path.GetFileName(path)</option>
+                        }
+                    </select>
+                }
+
+                <label class="form-label mt-3" for="count">Number of simultaneous conversions</label>
+                <InputNumber id="count" class="form-control w-auto" @bind-Value="count" min="1" max="@MaxCount" disabled="@isRunning" />
+
+                <button class="btn btn-outline-secondary mt-3" @onclick="RegenerateAsync" disabled="@isRunning">Regenerate sample documents</button>
+            }
+        </div>
+    </div>
+}
+else if (source == Source.Local)
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <h5 class="card-title">3. What do you want to convert?</h5>
+            <div class="form-check">
+                <input class="form-check-input" type="radio" name="localKind" id="local-single"
+                       checked="@(localKind == LocalKind.Single)" disabled="@isRunning" @onchange="() => SelectLocalKind(LocalKind.Single)" />
+                <label class="form-check-label" for="local-single">Single document</label>
+            </div>
+            <div class="form-check">
+                <input class="form-check-input" type="radio" name="localKind" id="local-multiple"
+                       checked="@(localKind == LocalKind.Multiple)" disabled="@isRunning" @onchange="() => SelectLocalKind(LocalKind.Multiple)" />
+                <label class="form-check-label" for="local-multiple">Multiple documents (upload a folder)</label>
+            </div>
+
+            @if (localKind == LocalKind.Single)
+            {
+                <label class="form-label mt-3" for="single-file">Word document</label>
+                <InputFile id="single-file" OnChange="OnSingleFileSelected" accept=".docx" class="form-control" disabled="@isRunning" />
+                @if (singleFile is not null)
+                {
+                    <p class="mt-2 mb-0">Selected: <strong>@singleFile.Name</strong> (@FormatSize(singleFile.Size))</p>
+                }
+
+                <label class="form-label mt-3" for="local-count">How many times should it be converted at the same time?</label>
+                <InputNumber id="local-count" class="form-control w-auto" @bind-Value="count" min="1" max="@MaxCount" disabled="@isRunning" />
+            }
+            else if (localKind == LocalKind.Multiple)
+            {
+                <label class="form-label mt-3" for="folder">Folder with Word documents (each file is converted once)</label>
+                <InputFile id="folder" OnChange="OnFolderSelected" multiple webkitdirectory accept=".docx" class="form-control" disabled="@isRunning" />
+                @if (folderDocuments.Count > 0)
+                {
+                    <p class="mt-2 mb-1">Found <strong>@folderDocuments.Count</strong> Word document(s):</p>
+                    <ul class="small mb-0">
+                        @foreach (IBrowserFile file in folderDocuments.Take(10))
+                        {
+                            <li>@file.Name</li>
+                        }
+                        @if (folderDocuments.Count > 10)
+                        {
+                            <li>and @(folderDocuments.Count - 10) more...</li>
+                        }
+                    </ul>
+                }
+                else if (folderChecked)
+                {
+                    <div class="alert alert-warning mt-2 mb-0">No .docx files were found in the selected folder.</div>
+                }
+            }
+        </div>
+    </div>
+}
+
+@if (source != Source.None)
+{
+    <div class="d-flex align-items-center gap-3 mb-3">
+        <button class="btn btn-success btn-lg" @onclick="ConvertAsync" disabled="@(!CanConvert)">
+            @(isRunning ? statusText : "Convert to PDF")
+        </button>
+        @if (isRunning)
+        {
+            <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Working</span></div>
+        }
+    </div>
+}
 
 @if (!string.IsNullOrEmpty(errorMessage))
 {
@@ -83,13 +168,8 @@
 {
     <div class="alert alert-success">
         <h5 class="alert-heading">Conversion completed</h5>
-        <p class="mb-1">
-            Mode: <strong>@result.Label</strong> |
-            Documents: <strong>@(result.Same ? "same document" : "different documents")</strong> |
-            PDFs created: <strong>@result.Files.Count</strong>
-        </p>
-        <p class="mb-1">Total time: <strong>@result.Elapsed.TotalSeconds.ToString("0.00") seconds</strong></p>
-        <p class="mb-2">Process peak memory so far: <strong>@result.PeakMemoryMb MB</strong> (it only grows until the app restarts)</p>
+        <p class="mb-1">Mode: <strong>@result.Label</strong> | PDFs created: <strong>@result.Files.Count</strong></p>
+        <p class="mb-2">Total time: <strong>@result.Elapsed.TotalSeconds.ToString("0.00") seconds</strong></p>
         <ul class="mb-0 small">
             @foreach (var f in result.Files)
             {
@@ -101,13 +181,17 @@
 
 @code {
     private const int MaxCount = 50;
+    private const long MaxFileSize = 50 * 1024 * 1024;
+    private const int MaxFileCount = 1000;
+
+    private enum Source { None, Default, Local }
+    private enum LocalKind { None, Single, Multiple }
 
     private record ModeOption(ConversionStrategy Value, string Label, string Description);
-    private record RunResult(string Label, bool Same, IReadOnlyList<string> Files, TimeSpan Elapsed, long PeakMemoryMb);
+    private record RunResult(string Label, IReadOnlyList<string> Files, TimeSpan Elapsed);
 
     private static readonly ModeOption[] Modes =
     {
-        new(ConversionStrategy.Sequential, "Sequential", "one document after another"),
         new(ConversionStrategy.TaskRun, "Task.Run + Task.WhenAll", "all conversions start at once, no limit"),
         new(ConversionStrategy.Parallel, "Parallel.ForEachAsync", "limited by MaxDegreeOfParallelism"),
         new(ConversionStrategy.Semaphore, "SemaphoreSlim", "all tasks created, a semaphore limits how many run"),
@@ -116,19 +200,56 @@
     };
 
     private ConversionStrategy strategy = ConversionStrategy.TaskRun;
+    private Source source = Source.None;
+    private LocalKind localKind = LocalKind.None;
     private bool sameDocument = true;
     private int count = 10;
     private int maxConcurrency = Math.Max(1, System.Environment.ProcessorCount);
+
     private IReadOnlyList<string> documents = Array.Empty<string>();
     private string? selectedDocument;
+
+    private IBrowserFile? singleFile;
+    private List<IBrowserFile> folderDocuments = new();
+    private bool folderChecked;
+
     private bool isRunning;
     private string statusText = "Converting...";
     private string? errorMessage;
     private RunResult? result;
 
-    protected override async Task OnInitializedAsync()
+    private bool CountValid => count >= 1 && count <= MaxCount;
+
+    private bool CanConvert => !isRunning && source switch
     {
-        await LoadDocumentsAsync(false);
+        Source.Default => documents.Count > 0 && CountValid,
+        Source.Local => localKind switch
+        {
+            LocalKind.Single => singleFile is not null && CountValid,
+            LocalKind.Multiple => folderDocuments.Count > 0,
+            _ => false
+        },
+        _ => false
+    };
+
+    // The sample documents are generated only when "Use default templates" is chosen.
+    private async Task SelectSourceAsync(Source selected)
+    {
+        source = selected;
+        errorMessage = null;
+        result = null;
+        if (selected == Source.Default && documents.Count == 0)
+            await LoadDocumentsAsync(false);
+    }
+
+    private void SelectLocalKind(LocalKind selected)
+    {
+        localKind = selected;
+        singleFile = null;
+        folderDocuments = new();
+        folderChecked = false;
+        errorMessage = null;
+        result = null;
     }
 
     private async Task LoadDocumentsAsync(bool regenerate)
@@ -147,33 +268,88 @@
 
     private Task RegenerateAsync() => LoadDocumentsAsync(true);
 
+    private Task OnSingleFileSelected(InputFileChangeEventArgs e)
+    {
+        singleFile = e.File;
+        errorMessage = null;
+        result = null;
+        return Task.CompletedTask;
+    }
+
+    private Task OnFolderSelected(InputFileChangeEventArgs e)
+    {
+        // Folder picking returns every file in the folder tree; keep only Word documents.
+        folderDocuments = e.GetMultipleFiles(MaxFileCount)
+            .Where(f => f.Name.EndsWith(".docx", StringComparison.OrdinalIgnoreCase) && !f.Name.StartsWith("~$"))
+            .ToList();
+        folderChecked = true;
+        errorMessage = null;
+        result = null;
+        return Task.CompletedTask;
+    }
+
+    private static async Task<byte[]> ReadFileAsync(IBrowserFile file)
+    {
+        using var stream = file.OpenReadStream(MaxFileSize);
+        using var memory = new MemoryStream();
+        await stream.CopyToAsync(memory);
+        return memory.ToArray();
+    }
+
+    private static string FormatSize(long bytes) => bytes < 1024 * 1024 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes / 1048576.0:0.#} MB";
+
+    // Returns the input documents as (file name, content), one entry per PDF to create.
+    private async Task<List<(string Name, byte[] Content)>> BuildInputsAsync()
+    {
+        var inputs = new List<(string, byte[])>();
+        if (source == Source.Default)
+        {
+            var contents = documents.ToDictionary(p => p, File.ReadAllBytes);
+            for (int i = 0; i < count; i++)
+            {
+                string path = sameDocument ? (selectedDocument ?? documents[0]) : documents[i % documents.Count];
+                inputs.Add((Path.GetFileNameWithoutExtension(path), contents[path]));
+            }
+        }
+        else if (localKind == LocalKind.Single)
+        {
+            byte[] content = await ReadFileAsync(singleFile!);
+            for (int i = 0; i < count; i++)
+                inputs.Add((Path.GetFileNameWithoutExtension(singleFile!.Name), content));
+        }
+        else
+        {
+            foreach (IBrowserFile file in folderDocuments)
+                inputs.Add((Path.GetFileNameWithoutExtension(file.Name), await ReadFileAsync(file)));
+        }
+        return inputs;
+    }
+
     private async Task ConvertAsync()
     {
         errorMessage = null;
         result = null;
         isRunning = true;
-        statusText = "Converting...";
+        statusText = "Reading documents...";
+        StateHasChanged();
         try
         {
             string outputFolder = Path.Combine(Environment.WebRootPath, "Output");
             Directory.CreateDirectory(outputFolder);
             foreach (string old in Directory.GetFiles(outputFolder, "*.pdf")) File.Delete(old);
 
-            var contents = documents.ToDictionary(p => p, File.ReadAllBytes);
-            var jobs = Enumerable.Range(0, count).Select(i =>
-            {
-                string source = sameDocument ? (selectedDocument ?? documents[0]) : documents[i % documents.Count];
-                string name = $"{i + 1:00}_{Path.GetFileNameWithoutExtension(source)}.pdf";
-                return (Content: contents[source], OutputPath: Path.Combine(outputFolder, name));
-            }).ToList();
+            // Reading the input happens before the stopwatch starts, so only the conversion is timed.
+            var inputs = await BuildInputsAsync();
+            var jobs = inputs.Select((d, i) => (Content: d.Content, OutputPath: Path.Combine(outputFolder, $"{i + 1:00}_{d.Name}.pdf"))).ToList();
 
+            statusText = "Converting...";
+            StateHasChanged();
             var sw = System.Diagnostics.Stopwatch.StartNew();
             await ConversionStrategies.RunAsync(strategy, jobs, maxConcurrency);
             sw.Stop();
 
-            result = new RunResult(Modes.First(m => m.Value == strategy).Label, sameDocument,
-                jobs.Select(j => Path.GetFileName(j.OutputPath)).ToList(), sw.Elapsed,
-                System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64 / 1048576);
+            result = new RunResult(Modes.First(m => m.Value == strategy).Label,
+                jobs.Select(j => Path.GetFileName(j.OutputPath)).ToList(), sw.Elapsed);
         }
         catch (Exception ex) { errorMessage = ex.Message; }
         finally { isRunning = false; }
