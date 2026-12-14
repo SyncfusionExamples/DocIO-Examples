@@ -18,12 +18,6 @@ The app builds a loan sanction template from scratch in code (`LoanTemplate.cs`)
 
 You enter how many times the same template should be mail merged and converted. The merges and conversions run at the same time, and the page shows the total time. The template has Hindi labels, and the Hindi values are kept in their own fields with a Devanagari font. The generated template is saved as `LoanTemplate.docx` so you can open it.
 
-## Benchmarks
-
-The sibling project `Convert-Word-Document-to-PDF-LoadTest-Benchmarks` measures several concurrency strategies with BenchmarkDotNet. It reuses the strategy code from this app and uses `ComplexDocumentFactory.cs` to generate 10 complex sample documents (large tables, images, Hindi text) as its test input.
-
-BenchmarkDotNet is built for repeatable measurements, so use it for comparing strategies. The pages in this app show a single run with a stopwatch, which is enough for a quick check.
-
 ## Linux notes
 
 On Linux the project references the native SkiaSharp and HarfBuzzSharp packages. A font with Devanagari glyphs must be installed (for example Noto Sans Devanagari). On Windows the `Mangal` font is used.
