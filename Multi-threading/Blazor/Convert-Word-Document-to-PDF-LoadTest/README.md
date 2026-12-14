@@ -4,10 +4,10 @@ This Blazor Server app converts Word documents to PDF at the same time and shows
 
 ## Tab 1: Word to PDF
 
-Converts documents directly, with no mail merge. Choose where the documents come from:
+Converts your own documents directly, with no mail merge. The app does not generate any documents for this tab. Choose one of two options:
 
-- **Use default templates:** only when you pick this option, the app creates 10 complex sample documents in `App_Data/Documents`. They contain large and nested tables, images, footnotes, text boxes, shapes and Hindi text. You can convert one document many times, or convert all 10 documents once at the same time.
-- **Import from local:** choose a single document and how many times to convert it, or upload a whole folder. Each file in the folder is converted once.
+- **Single document:** upload one document and say how many times to convert it at the same time.
+- **Multiple documents:** upload a whole folder. Each file in the folder is converted once.
 
 ## Tab 2: Mail merge and convert to PDF
 
@@ -20,7 +20,7 @@ You enter how many times the same template should be mail merged and converted. 
 
 ## Benchmarks
 
-The sibling project `Convert-Word-Document-to-PDF-LoadTest-Benchmarks` measures several concurrency strategies with BenchmarkDotNet. It reuses the strategy and document generator code from this app.
+The sibling project `Convert-Word-Document-to-PDF-LoadTest-Benchmarks` measures several concurrency strategies with BenchmarkDotNet. It reuses the strategy code from this app and uses `ComplexDocumentFactory.cs` to generate 10 complex sample documents (large tables, images, Hindi text) as its test input.
 
 BenchmarkDotNet is built for repeatable measurements, so use it for comparing strategies. The pages in this app show a single run with a stopwatch, which is enough for a quick check.
 
