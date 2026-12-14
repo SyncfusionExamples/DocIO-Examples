@@ -69,7 +69,7 @@
                 <div class="form-check">
                     <input class="form-check-input" type="radio" name="defaultKind" id="def-diff"
                            checked="@(!sameDocument)" disabled="@isRunning" @onchange="() => sameDocument = false" />
-                    <label class="form-check-label" for="def-diff">Different documents (the 10 samples, reused in turn)</label>
+                    <label class="form-check-label" for="def-diff">Different documents (all 10 samples, each converted once)</label>
                 </div>
 
                 @if (sameDocument)
@@ -81,12 +81,10 @@
                             <option value="@path">@Path.GetFileName(path)</option>
                         }
                     </select>
+
+                    <label class="form-label mt-3" for="count">Number of simultaneous conversions</label>
+                    <InputNumber id="count" class="form-control w-auto" @bind-Value="count" min="1" max="@MaxCount" disabled="@isRunning" />
                 }
-
-                <label class="form-label mt-3" for="count">Number of simultaneous conversions</label>
-                <InputNumber id="count" class="form-control w-auto" @bind-Value="count" min="1" max="@MaxCount" disabled="@isRunning" />
-
-                <button class="btn btn-outline-secondary mt-3" @onclick="RegenerateAsync" disabled="@isRunning">Regenerate sample documents</button>
             }
         </div>
     </div>
@@ -222,7 +220,7 @@ else if (source == Source.Local)
 
     private bool CanConvert => !isRunning && source switch
     {
-        Source.Default => documents.Count > 0 && CountValid,
+        Source.Default => documents.Count > 0 && (!sameDocument || CountValid),
         Source.Local => localKind switch
         {
             LocalKind.Single => singleFile is not null && CountValid,
@@ -239,7 +237,7 @@ else if (source == Source.Local)
         errorMessage = null;
         result = null;
         if (selected == Source.Default && documents.Count == 0)
-            await LoadDocumentsAsync(false);
+            await LoadDocumentsAsync();
     }
 
     private void SelectLocalKind(LocalKind selected)
@@ -252,21 +250,19 @@ else if (source == Source.Local)
         result = null;
     }
 
-    private async Task LoadDocumentsAsync(bool regenerate)
+    private async Task LoadDocumentsAsync()
     {
         isRunning = true;
         statusText = "Preparing sample documents...";
         StateHasChanged();
         try
         {
-            documents = await Store.GetDocumentPathsAsync(regenerate);
+            documents = await Store.GetDocumentPathsAsync();
             selectedDocument = documents.FirstOrDefault();
         }
         catch (Exception ex) { errorMessage = ex.Message; }
         finally { isRunning = false; }
     }
-
-    private Task RegenerateAsync() => LoadDocumentsAsync(true);
 
     private Task OnSingleFileSelected(InputFileChangeEventArgs e)
     {
@@ -305,10 +301,16 @@ else if (source == Source.Local)
         if (source == Source.Default)
         {
             var contents = documents.ToDictionary(p => p, File.ReadAllBytes);
-            for (int i = 0; i < count; i++)
+            if (sameDocument)
             {
-                string path = sameDocument ? (selectedDocument ?? documents[0]) : documents[i % documents.Count];
-                inputs.Add((Path.GetFileNameWithoutExtension(path), contents[path]));
+                string path = selectedDocument ?? documents[0];
+                for (int i = 0; i < count; i++)
+                    inputs.Add((Path.GetFileNameWithoutExtension(path), contents[path]));
+            }
+            else
+            {
+                foreach (string path in documents)
+                    inputs.Add((Path.GetFileNameWithoutExtension(path), contents[path]));
             }
         }
         else if (localKind == LocalKind.Single)

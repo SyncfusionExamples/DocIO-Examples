@@ -6,7 +6,7 @@ This Blazor Server app converts complex Word documents to PDF in different concu
 
 - You pick a concurrency mode with a radio button: `Task.Run` with `Task.WhenAll`, `Parallel.ForEachAsync`, `SemaphoreSlim`, a `Channel` with worker tasks, or plain `Thread` objects.
 - You then choose where the documents come from:
-  - **Use default templates:** only when you pick this option, the app creates 10 complex sample documents in `App_Data/Documents`. They contain large and nested tables, images, footnotes, text boxes, shapes and Hindi (Devanagari) text. You can convert the same document many times or different documents.
+  - **Use default templates:** only when you pick this option, the app creates 10 complex sample documents in `App_Data/Documents`. They contain large and nested tables, images, footnotes, text boxes, shapes and Hindi (Devanagari) text. You can convert one document many times, or convert all 10 documents once at the same time.
   - **Import from local:** choose a single document and how many times to convert it, or upload a whole folder. Each file in the folder is converted once.
 - The first page of each document is a mail merge template. `MailMergeData.cs` fills it before the PDF is created: simple fields (customer name, company, date, and a Hindi name) with `Execute`, and a repeating `Orders` table region with `ExecuteGroup`.
 - The renderer runs with `AutoDetectComplexScript` turned on, so Hindi text is shaped correctly.
