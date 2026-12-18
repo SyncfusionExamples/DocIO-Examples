@@ -34,4 +34,4 @@ using (FileStream fileStreamPath = new FileStream(Path.GetFullPath(@"Data/Templa
 }
 ```
 
-More information about Word to HTML conversion and vice versa can be found in this [documentation](https://help.syncfusion.com/document-processing/word/word-library/net/html) section.
+More information about Word to HTML conversion and vice versa can be found in this [documentation](https://help.syncfusion.com/document-processing/word/conversions/html-conversions) section.
