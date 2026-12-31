@@ -1,0 +1,19 @@
+:root { font-family: system-ui, sans-serif; color: #18283c; background: #f3f6f9; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.shell { max-width: 760px; margin: auto; padding: 48px 24px 70px; }
+header { margin-bottom: 32px; }
+.eyebrow { color: #3465a6; font-size: .75rem; font-weight: 750; letter-spacing: .12em; }
+h1 { font-size: clamp(2rem, 7vw, 3rem); letter-spacing: -.04em; margin: 10px 0; }
+h2 { font-size: 1.3rem; margin: 8px 0; }
+p { line-height: 1.55; color: #52647a; }
+.card { background: white; border: 1px solid #dce4ed; border-radius: 16px; padding: 24px; margin-bottom: 16px; box-shadow: 0 5px 18px #2037530a; }
+.step { font-weight: 700; color: #547aaa; font-size: .8rem; }
+label { display: block; font-weight: 650; margin: 16px 0 6px; }
+input { width: 100%; font: inherit; border: 1px solid #91a3b7; border-radius: 8px; padding: 12px; }
+button { background: #245a9c; color: white; border: 0; border-radius: 8px; padding: 12px 18px; font: inherit; font-weight: 650; margin-top: 10px; cursor: pointer; }
+button:disabled { opacity: .55; cursor: wait; }
+:focus-visible { outline: 3px solid #e89a29; outline-offset: 3px; }
+.status { min-height: 1.5em; }
+#blazor-error-ui { display: none; background: #fff0d7; padding: 12px; position: fixed; bottom: 0; width: 100%; }
+#blazor-error-ui .dismiss { float: right; }
