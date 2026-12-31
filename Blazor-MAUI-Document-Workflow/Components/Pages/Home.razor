@@ -1,0 +1,102 @@
+@page "/"
+@using DocumentWorkflow.Services
+@inject DocumentService Documents
+
+<PageTitle>Document Workflow</PageTitle>
+
+<div class="shell">
+    <header>
+        <span class="eyebrow">DOCIO · MAUI BLAZOR HYBRID</span>
+        <h1>Document workflow</h1>
+        <p>Create, update, and convert documents in one place.</p>
+    </header>
+
+    <section class="card" aria-labelledby="create-heading">
+        <span class="step">01</span>
+        <h2 id="create-heading">Create a document</h2>
+        <p>Start with a new Word document and share or save a copy.</p>
+        <button disabled="@busy" @onclick="Create">Create DOCX</button>
+    </section>
+
+    <section class="card" aria-labelledby="edit-heading">
+        <span class="step">02</span>
+        <h2 id="edit-heading">Find and replace</h2>
+        <p>Choose a Word document, enter the text to replace, and save a new copy.</p>
+        <label for="find">Find text</label>
+        <input id="find" @bind="findText" disabled="@busy" />
+        <label for="replace">Replace with</label>
+        <input id="replace" @bind="replaceText" disabled="@busy" />
+        <button disabled="@busy" @onclick="Edit">Choose DOCX &amp; replace</button>
+    </section>
+
+    <section class="card" aria-labelledby="convert-heading">
+        <span class="step">03</span>
+        <h2 id="convert-heading">Convert to PDF</h2>
+        <p>Choose a Word document and share or save it as a PDF.</p>
+        <button disabled="@busy" @onclick="Convert">Choose DOCX &amp; convert</button>
+    </section>
+    <p class="status" role="status" aria-live="polite">@status</p>
+</div>
+
+@code {
+    private string findText = string.Empty;
+    private string replaceText = string.Empty;
+    private string status = string.Empty;
+    private bool busy;
+
+    private async Task Create() => await Run(async () =>
+    {
+        await ShareFile(Documents.Create(), "Created-document.docx");
+    });
+
+    private async Task Edit()
+    {
+        if (string.IsNullOrEmpty(findText))
+        {
+            status = "Enter the text you want to find.";
+            return;
+        }
+        await Run(async () =>
+        {
+            var file = await PickDocument();
+            if (file is null) { status = "No document selected."; return; }
+            await using var stream = await file.OpenReadAsync();
+            await ShareFile(Documents.Edit(stream, findText, replaceText), "Edited-document.docx");
+        });
+    }
+
+    private async Task Convert() => await Run(async () =>
+    {
+        var file = await PickDocument();
+        if (file is null) { status = "No document selected."; return; }
+        await using var stream = await file.OpenReadAsync();
+        await ShareFile(Documents.ConvertToPdf(stream), "Converted-document.pdf");
+    });
+
+    private async Task Run(Func<Task> action)
+    {
+        busy = true;
+        status = "Working…";
+        try { await action(); }
+        catch (Exception) { status = "Could not process the document. Check that it is a valid, unprotected DOCX and try again."; }
+        finally { busy = false; }
+    }
+
+    private static async Task<FileResult?> PickDocument()
+    {
+        var file = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Choose a DOCX document" });
+        if (file is not null && !file.FileName.EndsWith(".docx", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Choose a DOCX document.");
+        return file;
+    }
+
+    private async Task ShareFile(byte[] bytes, string name)
+    {
+        var directory = Path.Combine(FileSystem.CacheDirectory, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, name);
+        await File.WriteAllBytesAsync(path, bytes);
+        await Share.Default.RequestAsync(new ShareFileRequest { Title = "Save or share your document", File = new ShareFile(path) });
+        status = "Choose a destination in the share sheet to save or share your document.";
+    }
+}
